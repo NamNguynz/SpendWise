@@ -37,3 +37,8 @@ Desktop.ini
 
 # AI Context files
 .agent/
+
+# Database files
+*.db
+*.db-shm
+*.db-wal
