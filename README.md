@@ -76,6 +76,96 @@ SpendWise/
 
 # VI. Thiết kế CSDL
 
+## 1. Tổng quan
+- CSDL: **SQLite**, truy cập qua **EF Core** (`AppDBContext : IdentityDbContext<AppUserEntity>`).
+- Xác thực dùng **ASP.NET Core Identity**, nên ngoài các bảng nghiệp vụ còn có các bảng Identity mặc định (`AspNetUsers`, `AspNetRoles`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserRoles`, `AspNetUserTokens`, `AspNetRoleClaims`).
+- Mọi dữ liệu nghiệp vụ đều gắn với `UserId` (TEXT, khóa ngoại tới `AspNetUsers.Id`) để tách dữ liệu theo tài khoản.
+- Khóa chính của bảng nghiệp vụ dùng `INTEGER` tự tăng.
+
+## 2. Sơ đồ quan hệ
+```
+AspNetUsers (1) ──────< (N) Categories
+     │                        │
+     │                        ├──< (N) Transactions
+     │                        └──< (N) Budgets
+     │
+     ├───────────────< (N) Transactions
+     └───────────────< (N) Budgets
+```
+
+## 3. Chi tiết bảng
+
+### 3.1. `AspNetUsers` (Entity: `AppUserEntity : IdentityUser`)
+Bảng người dùng do Identity quản lý, mở rộng thêm `FullName`.
+
+| Cột | Kiểu | Ràng buộc | Mô tả |
+|:---|:---|:---|:---|
+| `Id` | TEXT | PK | Mã người dùng (Identity) |
+| `UserName` | TEXT(256) | NOT NULL | Tên đăng nhập |
+| `NormalizedUserName` | TEXT(256) | UNIQUE INDEX (`UserNameIndex`) | Tên đăng nhập chuẩn hóa |
+| `Email` | TEXT(256) | NULL | Email |
+| `NormalizedEmail` | TEXT(256) | INDEX (`EmailIndex`) | Email chuẩn hóa |
+| `PasswordHash` | TEXT | NOT NULL | Mật khẩu đã băm |
+| `FullName` | TEXT(100) | NULL | Họ tên hiển thị |
+| `EmailConfirmed` | INTEGER (bool) | NOT NULL | Đã xác nhận email |
+| `PhoneNumber` | TEXT | NULL | Số điện thoại |
+| `PhoneNumberConfirmed` | INTEGER (bool) | NOT NULL | Đã xác nhận SĐT |
+| `TwoFactorEnabled` | INTEGER (bool) | NOT NULL | Bật 2FA |
+| `LockoutEnd` | TEXT | NULL | Thời điểm hết khóa |
+| `LockoutEnabled` | INTEGER (bool) | NOT NULL | Cho phép khóa tài khoản |
+| `AccessFailedCount` | INTEGER | NOT NULL | Số lần đăng nhập sai |
+| `SecurityStamp` / `ConcurrencyStamp` | TEXT | NULL | Dấu bảo mật / đồng bộ |
+
+> Các bảng Identity còn lại (`AspNetRoles`, `AspNetUserRoles`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserTokens`, `AspNetRoleClaims`) dùng schema mặc định của ASP.NET Core Identity.
+
+### 3.2. `Categories` (Entity: `CategoryEntity`)
+Danh mục thu/chi, tách riêng theo từng tài khoản.
+
+| Cột | Kiểu | Ràng buộc | Mô tả |
+|:---|:---|:---|:---|
+| `Id` | INTEGER | PK, AUTOINCREMENT | Mã danh mục |
+| `UserId` | TEXT | FK → `AspNetUsers.Id`, NOT NULL, ON DELETE CASCADE | Chủ sở hữu |
+| `Name` | TEXT(100) | NOT NULL | Tên danh mục |
+| `Type` | INTEGER | NOT NULL | Enum `CategoryType`: `0 = Income`, `1 = Expense` |
+
+- **INDEX** (`UserId`).
+
+### 3.3. `Transactions` (Entity: `TransactionEntity`)
+Giao dịch thu/chi của người dùng.
+
+| Cột | Kiểu | Ràng buộc | Mô tả |
+|:---|:---|:---|:---|
+| `Id` | INTEGER | PK, AUTOINCREMENT | Mã giao dịch |
+| `UserId` | TEXT | FK → `AspNetUsers.Id`, NOT NULL, ON DELETE CASCADE | Chủ sở hữu |
+| `CategoryId` | INTEGER | FK → `Categories.Id`, NOT NULL, ON DELETE RESTRICT | Danh mục |
+| `Title` | TEXT(100) | NOT NULL | Tên giao dịch |
+| `Amount` | TEXT (decimal) | NOT NULL | Số tiền |
+| `Date` | TEXT (DateTime) | NOT NULL | Ngày phát sinh |
+| `Description` | TEXT(500) | NOT NULL | Mô tả giao dịch |
+
+- **INDEX** (`UserId`), (`CategoryId`).
+
+### 3.4. `Budgets` (Entity: `BudgetEntity`)
+Ngân sách tháng cho từng danh mục.
+
+| Cột | Kiểu | Ràng buộc | Mô tả |
+|:---|:---|:---|:---|
+| `Id` | INTEGER | PK, AUTOINCREMENT | Mã ngân sách |
+| `UserId` | TEXT | FK → `AspNetUsers.Id`, NOT NULL, ON DELETE CASCADE | Chủ sở hữu |
+| `CategoryId` | INTEGER | FK → `Categories.Id`, NOT NULL, ON DELETE RESTRICT | Danh mục |
+| `Month` | INTEGER | NOT NULL | Tháng áp dụng |
+| `Year` | INTEGER | NOT NULL | Năm áp dụng |
+| `LimitAmount` | TEXT (decimal) | NOT NULL | Hạn mức |
+
+- **INDEX** (`UserId`), (`CategoryId`).
+
+## 4. Quan hệ & ràng buộc xóa (theo `AppDBContext`)
+- `AppUserEntity` 1–N `CategoryEntity` (`UserId`, **Cascade**).
+- `AppUserEntity` 1–N `TransactionEntity` (`UserId`, **Cascade**).
+- `AppUserEntity` 1–N `BudgetEntity` (`UserId`, **Cascade**).
+- `CategoryEntity` 1–N `TransactionEntity` (`CategoryId`, **Restrict**) — không xóa danh mục khi còn giao dịch.
+- `CategoryEntity` 1–N `BudgetEntity` (`CategoryId`, **Restrict**) — không xóa danh mục khi còn ngân sách.
+
 # VII. Yêu cầu
 
 # VIII. Hướng dẫn cài đặt
