@@ -36,11 +36,7 @@ namespace SpendWise.Backend.Repos
         public async Task<bool> CategoryExistsAsync(int categoryId, string userId, string name, CategoryType type)
         {
             var normalizedName = name.Trim().ToLower();
-            return await _db.Categories.AnyAsync(c =>
-                c.Id != categoryId &&
-                c.UserId == userId &&
-                c.Name.ToLower() == normalizedName &&
-                c.Type == type);
+            return await _db.Categories.AnyAsync(c => c.Id != categoryId && c.UserId == userId && c.Name.ToLower() == normalizedName && c.Type == type);
         }
 
         public async Task<bool> HasRelatedDataAsync(int categoryId, string userId)

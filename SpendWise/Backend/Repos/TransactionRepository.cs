@@ -8,24 +8,9 @@ namespace SpendWise.Backend.Repos
     {
         Task<TransactionEntity?> GetByIdAsync(int transactionId, string userId);
         Task<IReadOnlyList<TransactionEntity>> GetByUserIdAsync(string userId);
-        Task<IReadOnlyList<TransactionEntity>> GetAsync(
-            string userId,
-            string? keyword = null,
-            int? categoryId = null,
-            DateTime? startDate = null,
-            DateTime? endDate = null,
-            decimal? minAmount = null,
-            decimal? maxAmount = null,
-            int page = 1,
-            int pageSize = 20);
-        Task<int> CountAsync(
-            string userId,
-            string? keyword = null,
-            int? categoryId = null,
-            DateTime? startDate = null,
-            DateTime? endDate = null,
-            decimal? minAmount = null,
-            decimal? maxAmount = null);
+        Task<IReadOnlyList<TransactionEntity>> GetAsync(string userId, string? keyword = null, int? categoryId = null, DateTime? startDate = null, DateTime? endDate = null, decimal? minAmount = null, decimal? maxAmount = null, int page = 1, int pageSize = 20);
+        Task<int> CountAsync(string userId, string? keyword = null, int? categoryId = null, DateTime? startDate = null, DateTime? endDate = null, decimal? minAmount = null, decimal? maxAmount = null);
+        Task<decimal> GetTotalSpentAsync(string userId, int categoryId, int month, int year);
         Task AddAsync(TransactionEntity transaction);
         Task UpdateAsync(TransactionEntity transaction);
         Task DeleteAsync(int transactionId, string userId);
@@ -42,58 +27,30 @@ namespace SpendWise.Backend.Repos
 
         public async Task<TransactionEntity?> GetByIdAsync(int transactionId, string userId)
         {
-            return await _db.Transactions
-                .Include(t => t.Category)
-                .FirstOrDefaultAsync(t => t.Id == transactionId && t.UserId == userId);
+            return await _db.Transactions.Include(t => t.Category).FirstOrDefaultAsync(t => t.Id == transactionId && t.UserId == userId);
         }
 
         public async Task<IReadOnlyList<TransactionEntity>> GetByUserIdAsync(string userId)
         {
-            return await _db.Transactions
-                .AsNoTracking()
-                .Include(t => t.Category)
-                .Where(t => t.UserId == userId)
-                .OrderByDescending(t => t.Date)
-                .ThenByDescending(t => t.Id)
-                .ToListAsync();
+            return await _db.Transactions.AsNoTracking().Include(t => t.Category).Where(t => t.UserId == userId).OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).ToListAsync();
         }
 
-        public async Task<IReadOnlyList<TransactionEntity>> GetAsync(
-            string userId,
-            string? keyword = null,
-            int? categoryId = null,
-            DateTime? startDate = null,
-            DateTime? endDate = null,
-            decimal? minAmount = null,
-            decimal? maxAmount = null,
-            int page = 1,
-            int pageSize = 20)
+        public async Task<IReadOnlyList<TransactionEntity>> GetAsync(string userId, string? keyword = null, int? categoryId = null, DateTime? startDate = null, DateTime? endDate = null, decimal? minAmount = null, decimal? maxAmount = null, int page = 1, int pageSize = 20)
         {
             var query = BuildQuery(userId, keyword, categoryId, startDate, endDate, minAmount, maxAmount);
-
             if (page < 1) page = 1;
             if (pageSize < 1) pageSize = 20;
-
-            return await query
-                .AsNoTracking()
-                .Include(t => t.Category)
-                .OrderByDescending(t => t.Date)
-                .ThenByDescending(t => t.Id)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
+            return await query.AsNoTracking().Include(t => t.Category).OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         }
 
-        public async Task<int> CountAsync(
-            string userId,
-            string? keyword = null,
-            int? categoryId = null,
-            DateTime? startDate = null,
-            DateTime? endDate = null,
-            decimal? minAmount = null,
-            decimal? maxAmount = null)
+        public async Task<int> CountAsync(string userId, string? keyword = null, int? categoryId = null, DateTime? startDate = null, DateTime? endDate = null, decimal? minAmount = null, decimal? maxAmount = null)
         {
             return await BuildQuery(userId, keyword, categoryId, startDate, endDate, minAmount, maxAmount).CountAsync();
+        }
+
+        public async Task<decimal> GetTotalSpentAsync(string userId, int categoryId, int month, int year)
+        {
+            return await _db.Transactions.Where(t => t.UserId == userId && t.CategoryId == categoryId && t.Date.Month == month && t.Date.Year == year).SumAsync(t => (decimal?)t.Amount) ?? 0m;
         }
 
         public async Task AddAsync(TransactionEntity transaction)
@@ -118,14 +75,7 @@ namespace SpendWise.Backend.Repos
             }
         }
 
-        private IQueryable<TransactionEntity> BuildQuery(
-            string userId,
-            string? keyword,
-            int? categoryId,
-            DateTime? startDate,
-            DateTime? endDate,
-            decimal? minAmount,
-            decimal? maxAmount)
+        private IQueryable<TransactionEntity> BuildQuery(string userId, string? keyword, int? categoryId, DateTime? startDate, DateTime? endDate, decimal? minAmount, decimal? maxAmount)
         {
             IQueryable<TransactionEntity> query = _db.Transactions.Where(t => t.UserId == userId);
 

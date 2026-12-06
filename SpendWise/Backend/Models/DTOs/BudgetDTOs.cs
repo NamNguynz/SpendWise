@@ -6,23 +6,14 @@ namespace SpendWise.Backend.Models.DTOs
         string? CategoryName,
         int Month,
         int Year,
-        decimal LimitAmount
+        decimal LimitAmount,
+        decimal SpentAmount,
+        decimal RemainingAmount
     );
 
-    public sealed record CreateBudgetRequestDTO(
-        int CategoryId,
-        int Month,
-        int Year,
-        decimal LimitAmount
-    );
+    public sealed record CreateBudgetRequestDTO(int CategoryId, int Month, int Year, decimal LimitAmount);
 
-    public sealed record UpdateBudgetRequestDTO(
-        int Id,
-        int CategoryId,
-        int Month,
-        int Year,
-        decimal LimitAmount
-    );
+    public sealed record UpdateBudgetRequestDTO(int Id, int CategoryId, int Month, int Year, decimal LimitAmount);
 
     public sealed class BudgetFilterRequestDTO : PageRequestDTO
     {

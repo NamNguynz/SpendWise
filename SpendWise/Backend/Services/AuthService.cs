@@ -3,7 +3,13 @@ using SpendWise.Backend.Models.Entities;
 
 namespace SpendWise.Backend.Services
 {
-    public class AuthService
+    public interface IAuthService
+    {
+        Task<IdentityResult> RegisterAsync(string userName, string fullName, string password);
+        Task<SignInResult> LoginAsync(string userName, string password);
+        Task LogoutAsync();
+    }
+    public class AuthService : IAuthService
     {
         private readonly UserManager<AppUserEntity> _userManager;
         private readonly SignInManager<AppUserEntity> _signInManager;
