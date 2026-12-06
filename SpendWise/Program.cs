@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using SpendWise.Backend.Models.Entities;
+using SpendWise.Backend.Services;
 using SpendWise.Components;
 using SpendWise.Infrastructure;
 
@@ -38,6 +39,8 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddScoped<AuthService>();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
