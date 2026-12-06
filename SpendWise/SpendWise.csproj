@@ -8,9 +8,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Folder Include="Backend\Models\DTOs\" />
-    <Folder Include="Backend\Controllers\" />
-    <Folder Include="Backend\Services\" />
     <Folder Include="Infrastructure\Storage\" />
     <Folder Include="wwwroot\js\" />
     <Folder Include="wwwroot\assets\" />
