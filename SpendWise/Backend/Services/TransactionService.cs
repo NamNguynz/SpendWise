@@ -29,7 +29,7 @@ namespace SpendWise.Backend.Services
             var transaction = await _transactionRepository.GetByIdAsync(transactionId, userId);
             if (transaction == null)
             {
-                return Result<TransactionDTO>.Failure("Transaction not found.");
+                return Result<TransactionDTO>.Failure("Không tìm thấy giao dịch.");
             }
 
             return Result<TransactionDTO>.Success(MapToDto(transaction));
@@ -58,7 +58,7 @@ namespace SpendWise.Backend.Services
             var category = await _categoryRepository.GetByIdAsync(request.CategoryId, userId);
             if (category == null)
             {
-                return Result<TransactionDTO>.Failure("Category not found.");
+                return Result<TransactionDTO>.Failure("Không tìm thấy danh mục.");
             }
 
             var transaction = new TransactionEntity { Title = request.Title.Trim(), Amount = request.Amount, Date = request.Date, Description = request.Description?.Trim() ?? string.Empty, CategoryId = category.Id, UserId = userId };
@@ -73,7 +73,7 @@ namespace SpendWise.Backend.Services
             var transaction = await _transactionRepository.GetByIdAsync(request.Id, userId);
             if (transaction == null)
             {
-                return Result<TransactionDTO>.Failure("Transaction not found.");
+                return Result<TransactionDTO>.Failure("Không tìm thấy giao dịch.");
             }
 
             var validationError = ValidateRequest(request.Title, request.Amount, request.Date, request.Description);
@@ -85,7 +85,7 @@ namespace SpendWise.Backend.Services
             var category = await _categoryRepository.GetByIdAsync(request.CategoryId, userId);
             if (category == null)
             {
-                return Result<TransactionDTO>.Failure("Category not found.");
+                return Result<TransactionDTO>.Failure("Không tìm thấy danh mục.");
             }
 
             transaction.Title = request.Title.Trim();
@@ -104,7 +104,7 @@ namespace SpendWise.Backend.Services
             var transaction = await _transactionRepository.GetByIdAsync(transactionId, userId);
             if (transaction == null)
             {
-                return Result.Failure("Transaction not found.");
+                return Result.Failure("Không tìm thấy giao dịch.");
             }
 
             await _transactionRepository.DeleteAsync(transactionId, userId);
@@ -115,27 +115,27 @@ namespace SpendWise.Backend.Services
         {
             if (string.IsNullOrWhiteSpace(title))
             {
-                return "Title is required.";
+                return "Vui lòng nhập tiêu đề.";
             }
 
             if (title.Trim().Length > 100)
             {
-                return "Title must not exceed 100 characters.";
+                return "Tiêu đề không được vượt quá 100 ký tự.";
             }
 
             if (amount <= 0)
             {
-                return "Amount must be greater than 0.";
+                return "Số tiền phải lớn hơn 0.";
             }
 
             if (date == default)
             {
-                return "Date is required.";
+                return "Vui lòng chọn ngày.";
             }
 
             if ((description ?? string.Empty).Length > 500)
             {
-                return "Description must not exceed 500 characters.";
+                return "Mô tả không được vượt quá 500 ký tự.";
             }
 
             return null;

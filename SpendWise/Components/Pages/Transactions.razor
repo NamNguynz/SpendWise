@@ -1,0 +1,509 @@
+@page "/transactions"
+@rendermode InteractiveServer
+@inject ITransactionService TransactionService
+@inject ICategoryService CategoryService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Giao dịch - SpendWise</PageTitle>
+
+<div class="sw-page-header">
+    <div>
+        <h2 class="sw-page-title">Quản lý giao dịch</h2>
+        <p class="sw-page-subtitle">Theo dõi thu nhập và chi tiêu của bạn</p>
+    </div>
+    <button class="sw-btn sw-btn-primary" @onclick="OpenCreate" disabled="@(!IsReady)">+ Thêm giao dịch</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="sw-alert sw-alert-danger">@loadError</div>
+}
+else if (loading)
+{
+    <div class="sw-empty">Đang tải dữ liệu...</div>
+}
+else
+{
+    <div class="sw-card sw-filter-card">
+        <div class="sw-filters-grid">
+            <div class="sw-form-group">
+                <label class="sw-label">Tìm theo tên</label>
+                <input class="sw-input" @bind="filterKeyword" placeholder="Nhập tên hoặc mô tả..." />
+            </div>
+            <div class="sw-form-group">
+                <label class="sw-label">Loại</label>
+                <select class="sw-input" @bind="filterType">
+                    <option value="">Tất cả</option>
+                    <option value="Income">Thu nhập</option>
+                    <option value="Expense">Chi tiêu</option>
+                </select>
+            </div>
+            <div class="sw-form-group">
+                <label class="sw-label">Danh mục</label>
+                <select class="sw-input" @bind="filterCategoryId">
+                    <option value="0">Tất cả</option>
+                    @foreach (var c in FilteredCategoriesForFilter)
+                    {
+                        <option value="@c.Id">@c.Name (@(c.Type == CategoryType.Income ? "Thu nhập" : "Chi tiêu"))</option>
+                    }
+                </select>
+            </div>
+            <div class="sw-form-group">
+                <label class="sw-label">Từ ngày</label>
+                <input class="sw-input" type="date" @bind="filterStartDate" />
+            </div>
+            <div class="sw-form-group">
+                <label class="sw-label">Đến ngày</label>
+                <input class="sw-input" type="date" @bind="filterEndDate" />
+            </div>
+        </div>
+        <div class="sw-filter-actions">
+            <button class="sw-btn sw-btn-primary" @onclick="ApplyFilterAsync">Lọc</button>
+            <button class="sw-btn sw-btn-outline" @onclick="ResetFilterAsync">Đặt lại</button>
+        </div>
+    </div>
+
+    <div class="sw-card sw-table-card">
+        <div class="sw-card-header">
+            <div>
+                <h2 class="sw-card-title">Danh sách giao dịch</h2>
+                <p class="sw-card-subtitle">Tổng: @totalItems giao dịch</p>
+            </div>
+        </div>
+        @if (transactions.Count == 0)
+        {
+            <div class="sw-empty">Không có giao dịch phù hợp.</div>
+        }
+        else
+        {
+            <div class="sw-table-wrap">
+                <table class="sw-table">
+                    <thead>
+                        <tr>
+                            <th>Ngày</th>
+                            <th>Tiêu đề</th>
+                            <th>Danh mục</th>
+                            <th>Loại</th>
+                            <th class="sw-text-right">Số tiền</th>
+                            <th class="sw-text-right">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in transactions)
+                        {
+                            <tr>
+                                <td>@t.Date.ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    <div class="sw-td-title">@t.Title</div>
+                                    @if (!string.IsNullOrWhiteSpace(t.Description))
+                                    {
+                                        <div class="sw-td-sub">@t.Description</div>
+                                    }
+                                </td>
+                                <td>@(t.CategoryName ?? "-")</td>
+                                <td><span class="sw-badge @(t.CategoryType == CategoryType.Income ? "sw-badge-income" : "sw-badge-expense")">@(t.CategoryType == CategoryType.Income ? "Thu nhập" : "Chi tiêu")</span></td>
+                                <td class="sw-text-right @(t.CategoryType == CategoryType.Income ? "sw-text-success" : "sw-text-danger")">@(t.CategoryType == CategoryType.Income ? "+" : "-")@t.Amount.ToString("N0") đ</td>
+                                <td class="sw-text-right">
+                                    <button class="sw-btn sw-btn-sm sw-btn-outline" @onclick="() => OpenEdit(t)">Sửa</button>
+                                    <button class="sw-btn sw-btn-sm sw-btn-danger" @onclick="() => OpenDelete(t)">Xóa</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="sw-pagination">
+                <button class="sw-btn sw-btn-sm sw-btn-outline" @onclick="PrevPageAsync" disabled="@(currentPage <= 1)">Trước</button>
+                <span class="sw-muted">Trang @currentPage / @Math.Max(totalPages, 1)</span>
+                <button class="sw-btn sw-btn-sm sw-btn-outline" @onclick="NextPageAsync" disabled="@(currentPage >= totalPages)">Sau</button>
+            </div>
+        }
+    </div>
+}
+
+@if (showForm)
+{
+    <div class="sw-modal-backdrop" @onclick="CloseForm">
+        <div class="sw-modal sw-modal-lg" @onclick:stopPropagation="true">
+            <div class="sw-modal-header">
+                <h3 class="sw-modal-title">@(editingId == null ? "Thêm giao dịch" : "Sửa giao dịch")</h3>
+                <button class="sw-icon-btn" @onclick="CloseForm" aria-label="Đóng">×</button>
+            </div>
+            <div class="sw-modal-body">
+                @if (!string.IsNullOrWhiteSpace(formError))
+                {
+                    <div class="sw-alert sw-alert-danger">@formError</div>
+                }
+                <div class="sw-form-grid">
+                    <div class="sw-form-group">
+                        <label class="sw-label">Tiêu đề</label>
+                        <input class="sw-input" @bind="formTitle" maxlength="100" placeholder="Ví dụ: Ăn trưa" />
+                    </div>
+                    <div class="sw-form-group">
+                        <label class="sw-label">Số tiền</label>
+                        <input class="sw-input" type="number" min="1" step="1000" @bind="formAmount" />
+                    </div>
+                    <div class="sw-form-group">
+                        <label class="sw-label">Ngày</label>
+                        <input class="sw-input" type="date" @bind="formDate" />
+                    </div>
+                    <div class="sw-form-group">
+                        <label class="sw-label">Loại danh mục</label>
+                        <select class="sw-input" value="@formCategoryTypeFilter" @onchange="OnFormCategoryTypeChanged">
+                            <option value="">Tất cả</option>
+                            <option value="Income">Thu nhập</option>
+                            <option value="Expense">Chi tiêu</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="sw-form-group">
+                    <label class="sw-label">Danh mục (kéo thả vào ô bên dưới hoặc bấm để chọn)</label>
+                    <div class="sw-chip-list">
+                        @foreach (var c in FormCategories)
+                        {
+                            <div class="sw-chip @(formCategoryId == c.Id ? "sw-chip-selected" : string.Empty)"
+                                 draggable="true"
+                                 @ondragstart="() => DragCategory(c.Id)"
+                                 @onclick="() => SelectCategory(c.Id)">
+                                <span class="sw-chip-dot @(c.Type == CategoryType.Income ? "income" : "expense")"></span>
+                                @c.Name
+                            </div>
+                        }
+                        @if (!FormCategories.Any())
+                        {
+                            <div class="sw-muted">Không có danh mục phù hợp.</div>
+                        }
+                    </div>
+                    <div class="sw-dropzone @(dropHover ? "sw-dropzone-hover" : string.Empty)"
+                         @ondragover:preventDefault="true"
+                         @ondragenter="() => dropHover = true"
+                         @ondragleave="() => dropHover = false"
+                         @ondrop="DropCategory">
+                        @if (SelectedFormCategory == null)
+                        {
+                            <span class="sw-muted">Kéo danh mục vào đây để chọn</span>
+                        }
+                        else
+                        {
+                            <div class="sw-dropzone-selected">
+                                <span class="sw-badge @(SelectedFormCategory.Type == CategoryType.Income ? "sw-badge-income" : "sw-badge-expense")">@(SelectedFormCategory.Type == CategoryType.Income ? "Thu nhập" : "Chi tiêu")</span>
+                                <strong>@SelectedFormCategory.Name</strong>
+                                <button type="button" class="sw-link-btn" @onclick="ClearCategory">Bỏ chọn</button>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="sw-form-group">
+                    <label class="sw-label">Mô tả</label>
+                    <textarea class="sw-input sw-textarea" @bind="formDescription" maxlength="500" placeholder="Ghi chú (không bắt buộc)"></textarea>
+                </div>
+            </div>
+            <div class="sw-modal-footer">
+                <button class="sw-btn sw-btn-outline" @onclick="CloseForm" disabled="@saving">Hủy</button>
+                <button class="sw-btn sw-btn-primary" @onclick="SaveAsync" disabled="@saving">@(saving ? "Đang lưu..." : "Lưu")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showDelete)
+{
+    <div class="sw-modal-backdrop" @onclick="CloseDelete">
+        <div class="sw-modal sw-modal-sm" @onclick:stopPropagation="true">
+            <div class="sw-modal-header">
+                <h3 class="sw-modal-title">Xóa giao dịch</h3>
+                <button class="sw-icon-btn" @onclick="CloseDelete" aria-label="Đóng">×</button>
+            </div>
+            <div class="sw-modal-body">
+                @if (!string.IsNullOrWhiteSpace(formError))
+                {
+                    <div class="sw-alert sw-alert-danger">@formError</div>
+                }
+                <p>Bạn có chắc muốn xóa giao dịch <strong>@deleteTarget?.Title</strong> không?</p>
+            </div>
+            <div class="sw-modal-footer">
+                <button class="sw-btn sw-btn-outline" @onclick="CloseDelete" disabled="@saving">Hủy</button>
+                <button class="sw-btn sw-btn-danger" @onclick="ConfirmDeleteAsync" disabled="@saving">@(saving ? "Đang xóa..." : "Xóa")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool loading = true;
+    private string? loadError;
+    private string? userId;
+    private List<TransactionDTO> transactions = new();
+    private List<CategoryDTO> categories = new();
+    private int totalItems;
+    private int totalPages = 1;
+    private int currentPage = 1;
+    private const int pageSize = 10;
+
+    private string filterKeyword = string.Empty;
+    private string filterType = string.Empty;
+    private int filterCategoryId = 0;
+    private DateTime? filterStartDate;
+    private DateTime? filterEndDate;
+
+    private bool showForm;
+    private bool showDelete;
+    private bool saving;
+    private string? formError;
+    private int? editingId;
+    private string formTitle = string.Empty;
+    private decimal formAmount;
+    private DateTime formDate = DateTime.Today;
+    private string formDescription = string.Empty;
+    private int formCategoryId;
+    private string formCategoryTypeFilter = string.Empty;
+    private int? draggedCategoryId;
+    private bool dropHover;
+    private TransactionDTO? deleteTarget;
+
+    private bool IsReady => !loading && string.IsNullOrWhiteSpace(loadError);
+
+    private IEnumerable<CategoryDTO> FilteredCategoriesForFilter => categories.Where(c => string.IsNullOrWhiteSpace(filterType) || c.Type.ToString() == filterType).OrderBy(c => c.Type).ThenBy(c => c.Name);
+    private IEnumerable<CategoryDTO> FormCategories => categories.Where(c => string.IsNullOrWhiteSpace(formCategoryTypeFilter) || c.Type.ToString() == formCategoryTypeFilter).OrderBy(c => c.Type).ThenBy(c => c.Name);
+    private CategoryDTO? SelectedFormCategory => categories.FirstOrDefault(c => c.Id == formCategoryId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            if (user.Identity?.IsAuthenticated != true)
+            {
+                loadError = "Bạn chưa đăng nhập. Vui lòng đăng nhập để quản lý giao dịch.";
+                return;
+            }
+
+            userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                loadError = "Không xác định được tài khoản người dùng.";
+                return;
+            }
+
+            await LoadCategoriesAsync();
+            await LoadTransactionsAsync();
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Không thể tải dữ liệu: {ex.Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        var result = await CategoryService.GetByUserAsync(userId!);
+        categories = result.IsSuccess && result.Value != null ? result.Value.ToList() : new List<CategoryDTO>();
+    }
+
+    private async Task LoadTransactionsAsync()
+    {
+        var request = new TransactionFilterRequestDTO
+        {
+            Keyword = string.IsNullOrWhiteSpace(filterKeyword) ? null : filterKeyword.Trim(),
+            CategoryId = filterCategoryId > 0 ? filterCategoryId : null,
+            StartDate = filterStartDate,
+            EndDate = filterEndDate,
+            Page = currentPage,
+            PageSize = pageSize
+        };
+
+        var result = await TransactionService.GetPagedAsync(userId!, request);
+        if (!result.IsSuccess || result.Value == null)
+        {
+            loadError = result.Error ?? "Không thể tải giao dịch.";
+            transactions = new List<TransactionDTO>();
+            totalItems = 0;
+            totalPages = 1;
+            return;
+        }
+
+        var items = result.Value.Items.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(filterType))
+        {
+            items = items.Where(t => t.CategoryType?.ToString() == filterType);
+        }
+
+        transactions = items.ToList();
+        totalItems = result.Value.TotalItems;
+        totalPages = result.Value.TotalPages;
+        currentPage = result.Value.Page;
+    }
+
+    private async Task ApplyFilterAsync()
+    {
+        currentPage = 1;
+        await LoadTransactionsAsync();
+    }
+
+    private async Task ResetFilterAsync()
+    {
+        filterKeyword = string.Empty;
+        filterType = string.Empty;
+        filterCategoryId = 0;
+        filterStartDate = null;
+        filterEndDate = null;
+        currentPage = 1;
+        await LoadTransactionsAsync();
+    }
+
+    private async Task PrevPageAsync()
+    {
+        if (currentPage <= 1) return;
+        currentPage--;
+        await LoadTransactionsAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (currentPage >= totalPages) return;
+        currentPage++;
+        await LoadTransactionsAsync();
+    }
+
+    private void OpenCreate()
+    {
+        editingId = null;
+        formTitle = string.Empty;
+        formAmount = 0;
+        formDate = DateTime.Today;
+        formDescription = string.Empty;
+        formCategoryId = 0;
+        formCategoryTypeFilter = string.Empty;
+        formError = null;
+        showForm = true;
+    }
+
+    private void OpenEdit(TransactionDTO t)
+    {
+        editingId = t.Id;
+        formTitle = t.Title;
+        formAmount = t.Amount;
+        formDate = t.Date.Date;
+        formDescription = t.Description;
+        formCategoryId = t.CategoryId;
+        formCategoryTypeFilter = t.CategoryType?.ToString() ?? string.Empty;
+        formError = null;
+        showForm = true;
+    }
+
+    private void CloseForm()
+    {
+        if (saving) return;
+        showForm = false;
+        formError = null;
+        dropHover = false;
+    }
+
+    private void OnFormCategoryTypeChanged(ChangeEventArgs e)
+    {
+        formCategoryTypeFilter = e.Value?.ToString() ?? string.Empty;
+        if (SelectedFormCategory != null && !string.IsNullOrWhiteSpace(formCategoryTypeFilter) && SelectedFormCategory.Type.ToString() != formCategoryTypeFilter)
+        {
+            formCategoryId = 0;
+        }
+    }
+
+    private void DragCategory(int categoryId) => draggedCategoryId = categoryId;
+
+    private void DropCategory()
+    {
+        dropHover = false;
+        if (draggedCategoryId.HasValue)
+        {
+            formCategoryId = draggedCategoryId.Value;
+        }
+    }
+
+    private void SelectCategory(int categoryId) => formCategoryId = categoryId;
+    private void ClearCategory() => formCategoryId = 0;
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        formError = null;
+        try
+        {
+            if (formCategoryId <= 0)
+            {
+                formError = "Vui lòng chọn danh mục (kéo thả hoặc bấm vào danh mục).";
+                return;
+            }
+
+            Result<TransactionDTO> result = editingId == null
+                ? await TransactionService.CreateAsync(userId!, new CreateTransactionRequestDTO(formTitle, formAmount, formDate, formDescription ?? string.Empty, formCategoryId))
+                : await TransactionService.UpdateAsync(userId!, new UpdateTransactionRequestDTO(editingId.Value, formTitle, formAmount, formDate, formDescription ?? string.Empty, formCategoryId));
+
+            if (!result.IsSuccess)
+            {
+                formError = result.Error ?? "Không thể lưu giao dịch.";
+                return;
+            }
+
+            showForm = false;
+            await LoadTransactionsAsync();
+        }
+        catch (Exception ex)
+        {
+            formError = $"Lỗi: {ex.Message}";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenDelete(TransactionDTO t)
+    {
+        deleteTarget = t;
+        formError = null;
+        showDelete = true;
+    }
+
+    private void CloseDelete()
+    {
+        if (saving) return;
+        showDelete = false;
+        deleteTarget = null;
+        formError = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (deleteTarget == null) return;
+        saving = true;
+        formError = null;
+        try
+        {
+            var result = await TransactionService.DeleteAsync(userId!, deleteTarget.Id);
+            if (!result.IsSuccess)
+            {
+                formError = result.Error ?? "Không thể xóa giao dịch.";
+                return;
+            }
+
+            showDelete = false;
+            deleteTarget = null;
+            await LoadTransactionsAsync();
+        }
+        catch (Exception ex)
+        {
+            formError = $"Lỗi: {ex.Message}";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}

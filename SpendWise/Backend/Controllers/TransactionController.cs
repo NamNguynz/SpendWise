@@ -80,7 +80,7 @@ namespace SpendWise.Backend.Controllers
                 return BadRequest(new { error = result.Error });
             }
 
-            return Ok(new { message = "Transaction deleted successfully." });
+            return Ok(new { message = "Xóa giao dịch thành công." });
         }
 
         private string GetUserId() => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;

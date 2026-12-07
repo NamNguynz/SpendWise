@@ -1,7 +1,215 @@
-﻿@page "/"
+@page "/"
+@rendermode InteractiveServer
+@inject ICategoryService CategoryService
+@inject ITransactionService TransactionService
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JS
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Bảng điều khiển - SpendWise</PageTitle>
 
-<h1>Hello, world!</h1>
+@if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="sw-alert sw-alert-danger">@loadError</div>
+}
+else if (loading)
+{
+    <div class="sw-empty">Đang tải dữ liệu...</div>
+}
+else
+{
+    <div class="sw-stats-grid">
+        <div class="sw-card sw-stat-card">
+            <p class="sw-stat-label">Tổng thu nhập</p>
+            <p class="sw-stat-value sw-text-success">@totalIncome.ToString("N0") đ</p>
+        </div>
+        <div class="sw-card sw-stat-card">
+            <p class="sw-stat-label">Tổng chi tiêu</p>
+            <p class="sw-stat-value sw-text-danger">@totalExpense.ToString("N0") đ</p>
+        </div>
+        <div class="sw-card sw-stat-card">
+            <p class="sw-stat-label">Số dư hiện tại</p>
+            <p class="sw-stat-value @(balance >= 0 ? "sw-text-success" : "sw-text-danger")">@balance.ToString("N0") đ</p>
+        </div>
+        <div class="sw-card sw-stat-card">
+            <p class="sw-stat-label">Số giao dịch</p>
+            <p class="sw-stat-value">@allTransactions.Count</p>
+        </div>
+    </div>
 
-Welcome to your new app.
+    <div class="sw-charts-grid">
+        <div class="sw-card sw-chart-card">
+            <div class="sw-card-header">
+                <div>
+                    <h2 class="sw-card-title">Xu hướng thu nhập / chi tiêu</h2>
+                    <p class="sw-card-subtitle">6 tháng gần nhất</p>
+                </div>
+            </div>
+            <div class="sw-chart-wrap">
+                <canvas id="trendChart"></canvas>
+            </div>
+        </div>
+        <div class="sw-card sw-chart-card">
+            <div class="sw-card-header">
+                <div>
+                    <h2 class="sw-card-title">Tỷ lệ chi tiêu theo danh mục</h2>
+                    <p class="sw-card-subtitle">Tổng chi tiêu theo từng danh mục</p>
+                </div>
+            </div>
+            <div class="sw-chart-wrap">
+                @if (expenseByCategory.Count == 0)
+                {
+                    <div class="sw-empty">Chưa có dữ liệu chi tiêu.</div>
+                }
+                else
+                {
+                    <canvas id="categoryChart"></canvas>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="sw-card sw-table-card">
+        <div class="sw-card-header">
+            <div>
+                <h2 class="sw-card-title">Giao dịch gần đây</h2>
+                <p class="sw-card-subtitle">Các giao dịch mới nhất của bạn</p>
+            </div>
+            <a class="sw-btn sw-btn-outline" href="transactions">Xem tất cả</a>
+        </div>
+        @if (recentTransactions.Count == 0)
+        {
+            <div class="sw-empty">Chưa có giao dịch nào.</div>
+        }
+        else
+        {
+            <div class="sw-table-wrap">
+                <table class="sw-table">
+                    <thead>
+                        <tr>
+                            <th>Ngày</th>
+                            <th>Tiêu đề</th>
+                            <th>Danh mục</th>
+                            <th>Loại</th>
+                            <th class="sw-text-right">Số tiền</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in recentTransactions)
+                        {
+                            <tr>
+                                <td>@t.Date.ToString("dd/MM/yyyy")</td>
+                                <td>@t.Title</td>
+                                <td>@(t.CategoryName ?? "-")</td>
+                                <td>
+                                    <span class="sw-badge @(t.CategoryType == CategoryType.Income ? "sw-badge-income" : "sw-badge-expense")">@(t.CategoryType == CategoryType.Income ? "Thu nhập" : "Chi tiêu")</span>
+                                </td>
+                                <td class="sw-text-right @(t.CategoryType == CategoryType.Income ? "sw-text-success" : "sw-text-danger")">@(t.CategoryType == CategoryType.Income ? "+" : "-")@t.Amount.ToString("N0") đ</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private bool loading = true;
+    private string? loadError;
+    private string? userId;
+    private List<TransactionDTO> allTransactions = new();
+    private List<TransactionDTO> recentTransactions = new();
+    private List<CategoryDTO> categories = new();
+    private decimal totalIncome;
+    private decimal totalExpense;
+    private decimal balance;
+    private Dictionary<string, decimal> expenseByCategory = new();
+    private bool chartsPending;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            if (user.Identity?.IsAuthenticated != true)
+            {
+                loadError = "Bạn chưa đăng nhập. Vui lòng đăng nhập để xem bảng điều khiển.";
+                return;
+            }
+
+            userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                loadError = "Không xác định được tài khoản người dùng.";
+                return;
+            }
+
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Không thể tải dữ liệu: {ex.Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (chartsPending)
+        {
+            chartsPending = false;
+            await RenderChartsAsync();
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        var catResult = await CategoryService.GetByUserAsync(userId!);
+        categories = catResult.IsSuccess && catResult.Value != null ? catResult.Value.ToList() : new List<CategoryDTO>();
+
+        allTransactions = new List<TransactionDTO>();
+        var page = 1;
+        while (true)
+        {
+            var result = await TransactionService.GetPagedAsync(userId!, new TransactionFilterRequestDTO { Page = page, PageSize = 100 });
+            if (!result.IsSuccess || result.Value == null) break;
+            allTransactions.AddRange(result.Value.Items);
+            if (allTransactions.Count >= result.Value.TotalItems || result.Value.Items.Count == 0) break;
+            page++;
+            if (page > 20) break;
+        }
+
+        recentTransactions = allTransactions.Take(5).ToList();
+        totalIncome = allTransactions.Where(t => t.CategoryType == CategoryType.Income).Sum(t => t.Amount);
+        totalExpense = allTransactions.Where(t => t.CategoryType == CategoryType.Expense).Sum(t => t.Amount);
+        balance = totalIncome - totalExpense;
+
+        expenseByCategory = allTransactions
+            .Where(t => t.CategoryType == CategoryType.Expense)
+            .GroupBy(t => string.IsNullOrWhiteSpace(t.CategoryName) ? "Khác" : t.CategoryName!)
+            .OrderByDescending(g => g.Sum(x => x.Amount))
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+        chartsPending = true;
+    }
+
+    private async Task RenderChartsAsync()
+    {
+        var now = DateTime.Now;
+        var months = Enumerable.Range(0, 6).Select(i => new DateTime(now.Year, now.Month, 1).AddMonths(-5 + i)).ToList();
+        var labels = months.Select(m => m.ToString("MM/yyyy")).ToList();
+        var income = months.Select(m => allTransactions.Where(t => t.CategoryType == CategoryType.Income && t.Date.Year == m.Year && t.Date.Month == m.Month).Sum(t => t.Amount)).ToList();
+        var expense = months.Select(m => allTransactions.Where(t => t.CategoryType == CategoryType.Expense && t.Date.Year == m.Year && t.Date.Month == m.Month).Sum(t => t.Amount)).ToList();
+
+        await JS.InvokeVoidAsync("spendwiseCharts.renderTrend", "trendChart", labels, income, expense);
+
+        if (expenseByCategory.Count > 0)
+        {
+            await JS.InvokeVoidAsync("spendwiseCharts.renderCategoryRatio", "categoryChart", expenseByCategory.Keys.ToList(), expenseByCategory.Values.ToList());
+        }
+    }
+}

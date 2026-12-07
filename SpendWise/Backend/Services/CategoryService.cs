@@ -34,7 +34,7 @@ namespace SpendWise.Backend.Services
             var category = await _categoryRepository.GetByIdAsync(categoryId, userId);
             if (category == null)
             {
-                return Result<CategoryDTO>.Failure("Category not found.");
+                return Result<CategoryDTO>.Failure("Không tìm thấy danh mục.");
             }
 
             return Result<CategoryDTO>.Success(MapToDto(category));
@@ -45,18 +45,18 @@ namespace SpendWise.Backend.Services
             var name = request.Name?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(name))
             {
-                return Result<CategoryDTO>.Failure("Category name is required.");
+                return Result<CategoryDTO>.Failure("Vui lòng nhập tên danh mục.");
             }
 
             if (name.Length > 100)
             {
-                return Result<CategoryDTO>.Failure("Category name must not exceed 100 characters.");
+                return Result<CategoryDTO>.Failure("Tên danh mục không được vượt quá 100 ký tự.");
             }
 
             var exists = await _categoryRepository.CategoryExistsAsync(0, userId, name, request.Type);
             if (exists)
             {
-                return Result<CategoryDTO>.Failure("Category already exists.");
+                return Result<CategoryDTO>.Failure("Danh mục đã tồn tại.");
             }
 
             var category = new CategoryEntity { Name = name, Type = request.Type, UserId = userId };
@@ -69,24 +69,24 @@ namespace SpendWise.Backend.Services
             var category = await _categoryRepository.GetByIdAsync(request.Id, userId);
             if (category == null)
             {
-                return Result<CategoryDTO>.Failure("Category not found.");
+                return Result<CategoryDTO>.Failure("Không tìm thấy danh mục.");
             }
 
             var name = request.Name?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(name))
             {
-                return Result<CategoryDTO>.Failure("Category name is required.");
+                return Result<CategoryDTO>.Failure("Vui lòng nhập tên danh mục.");
             }
 
             if (name.Length > 100)
             {
-                return Result<CategoryDTO>.Failure("Category name must not exceed 100 characters.");
+                return Result<CategoryDTO>.Failure("Tên danh mục không được vượt quá 100 ký tự.");
             }
 
             var exists = await _categoryRepository.CategoryExistsAsync(request.Id, userId, name, request.Type);
             if (exists)
             {
-                return Result<CategoryDTO>.Failure("Category already exists.");
+                return Result<CategoryDTO>.Failure("Danh mục đã tồn tại.");
             }
 
             category.Name = name;
@@ -101,13 +101,13 @@ namespace SpendWise.Backend.Services
             var category = await _categoryRepository.GetByIdAsync(categoryId, userId);
             if (category == null)
             {
-                return Result.Failure("Category not found.");
+                return Result.Failure("Không tìm thấy danh mục.");
             }
 
             var hasRelatedData = await _categoryRepository.HasRelatedDataAsync(categoryId, userId);
             if (hasRelatedData)
             {
-                return Result.Failure("Cannot delete category because it has related transactions or budgets.");
+                return Result.Failure("Không thể xóa danh mục vì đang có giao dịch hoặc ngân sách liên quan.");
             }
 
             await _categoryRepository.DeleteAsync(categoryId, userId);

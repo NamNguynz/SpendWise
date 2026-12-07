@@ -80,7 +80,7 @@ namespace SpendWise.Backend.Controllers
                 return BadRequest(new { error = result.Error });
             }
 
-            return Ok(new { message = "Category deleted successfully." });
+            return Ok(new { message = "Xóa danh mục thành công." });
         }
 
         private string GetUserId() => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;

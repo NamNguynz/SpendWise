@@ -1,0 +1,89 @@
+@page "/login"
+@layout AuthLayout
+@using Microsoft.AspNetCore.WebUtilities
+
+<PageTitle>Đăng nhập - SpendWise</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-shell">
+        <div class="auth-image-card">
+            <img class="auth-image" src="assets/MoneyBank.avif" alt="SpendWise" />
+            <div class="auth-image-overlay">
+                <p class="auth-image-brand">SPENDWISE</p>
+                <p class="auth-image-text">Quản lý chi tiêu thông minh hơn mỗi ngày.</p>
+            </div>
+        </div>
+
+        <div class="auth-form-card">
+            <div class="auth-form-inner">
+                <p class="auth-eyebrow">@(IsRegister ? "Tạo tài khoản" : "Chào mừng trở lại")</p>
+                <h1 class="auth-title">@(IsRegister ? "Đăng ký" : "Đăng nhập")</h1>
+                <p class="auth-subtitle">@(IsRegister ? "Nhập thông tin để tạo tài khoản SpendWise." : "Nhập tên đăng nhập và mật khẩu để tiếp tục.")</p>
+
+                @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                {
+                    <div class="sw-alert sw-alert-danger auth-alert">@ErrorMessage</div>
+                }
+                @if (Registered)
+                {
+                    <div class="auth-alert auth-alert-success">Đăng ký thành công. Vui lòng đăng nhập.</div>
+                }
+
+                @if (IsRegister)
+                {
+                    <form method="post" action="/auth/register-form" class="auth-form">
+                        <div class="sw-form-group">
+                            <label class="sw-label" for="reg-username">Tên đăng nhập</label>
+                            <input id="reg-username" name="userName" class="sw-input" required maxlength="100" placeholder="Nhập tên đăng nhập" />
+                        </div>
+                        <div class="sw-form-group">
+                            <label class="sw-label" for="reg-fullname">Họ và tên</label>
+                            <input id="reg-fullname" name="fullName" class="sw-input" maxlength="100" placeholder="Nhập họ và tên" />
+                        </div>
+                        <div class="sw-form-group">
+                            <label class="sw-label" for="reg-password">Mật khẩu</label>
+                            <input id="reg-password" name="password" type="password" class="sw-input" required minlength="8" placeholder="Tối thiểu 8 ký tự" />
+                        </div>
+                        <button type="submit" class="sw-btn sw-btn-primary auth-submit">Đăng ký</button>
+                    </form>
+                    <p class="auth-switch">Đã có tài khoản? <a href="/login">Đăng nhập</a></p>
+                }
+                else
+                {
+                    <form method="post" action="/auth/login-form" class="auth-form">
+                        <div class="sw-form-group">
+                            <label class="sw-label" for="login-username">Tên đăng nhập</label>
+                            <input id="login-username" name="userName" class="sw-input" required maxlength="100" placeholder="Nhập tên đăng nhập" />
+                        </div>
+                        <div class="sw-form-group">
+                            <label class="sw-label" for="login-password">Mật khẩu</label>
+                            <input id="login-password" name="password" type="password" class="sw-input" required placeholder="Nhập mật khẩu" />
+                        </div>
+                        <button type="submit" class="sw-btn sw-btn-primary auth-submit">Đăng nhập</button>
+                    </form>
+                    <p class="auth-switch">Chưa có tài khoản? <a href="/login?mode=register">Đăng ký</a></p>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "mode")]
+    public string? Mode { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "registered")]
+    public int? RegisteredFlag { get; set; }
+
+    private bool IsRegister => string.Equals(Mode, "register", StringComparison.OrdinalIgnoreCase);
+    private bool Registered => RegisteredFlag == 1;
+    private string ErrorMessage => Error switch
+    {
+        "invalid" => "Tên đăng nhập hoặc mật khẩu không đúng.",
+        null or "" => string.Empty,
+        _ => Error
+    };
+}

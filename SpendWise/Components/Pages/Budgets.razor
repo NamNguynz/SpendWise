@@ -1,0 +1,418 @@
+@page "/budgets"
+@rendermode InteractiveServer
+@inject IBudgetService BudgetService
+@inject ICategoryService CategoryService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Ngân sách - SpendWise</PageTitle>
+
+<div class="sw-page-header">
+    <div>
+        <h2 class="sw-page-title">Quản lý ngân sách</h2>
+        <p class="sw-page-subtitle">Thiết lập hạn mức chi tiêu theo danh mục và theo tháng</p>
+    </div>
+    <button class="sw-btn sw-btn-primary" @onclick="OpenCreate" disabled="@(!IsReady)">+ Thêm ngân sách</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="sw-alert sw-alert-danger">@loadError</div>
+}
+else if (loading)
+{
+    <div class="sw-empty">Đang tải dữ liệu...</div>
+}
+else
+{
+    <div class="sw-card sw-filter-card">
+        <div class="sw-filters-grid sw-filters-grid-4">
+            <div class="sw-form-group">
+                <label class="sw-label">Danh mục</label>
+                <select class="sw-input" @bind="filterCategoryId">
+                    <option value="0">Tất cả</option>
+                    @foreach (var c in expenseCategories)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="sw-form-group">
+                <label class="sw-label">Tháng</label>
+                <select class="sw-input" @bind="filterMonth">
+                    <option value="0">Tất cả</option>
+                    @for (var m = 1; m <= 12; m++)
+                    {
+                        <option value="@m">Tháng @m</option>
+                    }
+                </select>
+            </div>
+            <div class="sw-form-group">
+                <label class="sw-label">Năm</label>
+                <input class="sw-input" type="number" min="2000" max="2100" @bind="filterYear" />
+            </div>
+            <div class="sw-form-group sw-filter-actions-inline">
+                <label class="sw-label">&nbsp;</label>
+                <div class="sw-filter-actions">
+                    <button class="sw-btn sw-btn-primary" @onclick="ApplyFilterAsync">Lọc</button>
+                    <button class="sw-btn sw-btn-outline" @onclick="ResetFilterAsync">Đặt lại</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="sw-card sw-table-card">
+        <div class="sw-card-header">
+            <div>
+                <h2 class="sw-card-title">Danh sách ngân sách</h2>
+                <p class="sw-card-subtitle">Tổng: @totalItems ngân sách</p>
+            </div>
+        </div>
+        @if (budgets.Count == 0)
+        {
+            <div class="sw-empty">Chưa có ngân sách nào.</div>
+        }
+        else
+        {
+            <div class="sw-budget-grid">
+                @foreach (var b in budgets)
+                {
+                    var percent = b.LimitAmount <= 0 ? 0 : (double)(b.SpentAmount / b.LimitAmount * 100);
+                    var safePercent = Math.Min(percent, 100);
+                    var over = b.SpentAmount > b.LimitAmount;
+                    <div class="sw-budget-item">
+                        <div class="sw-budget-item-header">
+                            <div>
+                                <p class="sw-budget-name">@b.CategoryName</p>
+                                <p class="sw-budget-month">Tháng @b.Month/@b.Year</p>
+                            </div>
+                            <div class="sw-budget-actions">
+                                <button class="sw-btn sw-btn-sm sw-btn-outline" @onclick="() => OpenEdit(b)">Sửa</button>
+                                <button class="sw-btn sw-btn-sm sw-btn-danger" @onclick="() => OpenDelete(b)">Xóa</button>
+                            </div>
+                        </div>
+                        <div class="sw-budget-amounts">
+                            <span>Đã chi: <strong class="@(over ? "sw-text-danger" : string.Empty)">@b.SpentAmount.ToString("N0") đ</strong></span>
+                            <span>Hạn mức: <strong>@b.LimitAmount.ToString("N0") đ</strong></span>
+                        </div>
+                        <div class="sw-progress">
+                            <div class="sw-progress-bar @(over ? "sw-progress-bar-danger" : string.Empty)" style="width:@safePercent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                        </div>
+                        <div class="sw-budget-meta">
+                            <span class="@(over ? "sw-text-danger" : "sw-muted")">@(percent.ToString("0.#"))% đã sử dụng</span>
+                            <span class="@(b.RemainingAmount < 0 ? "sw-text-danger" : "sw-text-success")">Còn lại: @b.RemainingAmount.ToString("N0") đ</span>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="sw-pagination">
+                <button class="sw-btn sw-btn-sm sw-btn-outline" @onclick="PrevPageAsync" disabled="@(currentPage <= 1)">Trước</button>
+                <span class="sw-muted">Trang @currentPage / @Math.Max(totalPages, 1)</span>
+                <button class="sw-btn sw-btn-sm sw-btn-outline" @onclick="NextPageAsync" disabled="@(currentPage >= totalPages)">Sau</button>
+            </div>
+        }
+    </div>
+}
+
+@if (showForm)
+{
+    <div class="sw-modal-backdrop" @onclick="CloseForm">
+        <div class="sw-modal" @onclick:stopPropagation="true">
+            <div class="sw-modal-header">
+                <h3 class="sw-modal-title">@(editingId == null ? "Thêm ngân sách" : "Sửa ngân sách")</h3>
+                <button class="sw-icon-btn" @onclick="CloseForm" aria-label="Đóng">×</button>
+            </div>
+            <div class="sw-modal-body">
+                @if (!string.IsNullOrWhiteSpace(formError))
+                {
+                    <div class="sw-alert sw-alert-danger">@formError</div>
+                }
+                <div class="sw-form-group">
+                    <label class="sw-label">Danh mục chi tiêu</label>
+                    <select class="sw-input" @bind="formCategoryId">
+                        <option value="0">-- Chọn danh mục --</option>
+                        @foreach (var c in expenseCategories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="sw-form-grid">
+                    <div class="sw-form-group">
+                        <label class="sw-label">Tháng</label>
+                        <select class="sw-input" @bind="formMonth">
+                            @for (var m = 1; m <= 12; m++)
+                            {
+                                <option value="@m">Tháng @m</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="sw-form-group">
+                        <label class="sw-label">Năm</label>
+                        <input class="sw-input" type="number" min="2000" max="2100" @bind="formYear" />
+                    </div>
+                </div>
+                <div class="sw-form-group">
+                    <label class="sw-label">Hạn mức (VNĐ)</label>
+                    <input class="sw-input" type="number" min="1" step="1000" @bind="formLimitAmount" />
+                </div>
+            </div>
+            <div class="sw-modal-footer">
+                <button class="sw-btn sw-btn-outline" @onclick="CloseForm" disabled="@saving">Hủy</button>
+                <button class="sw-btn sw-btn-primary" @onclick="SaveAsync" disabled="@saving">@(saving ? "Đang lưu..." : "Lưu")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showDelete)
+{
+    <div class="sw-modal-backdrop" @onclick="CloseDelete">
+        <div class="sw-modal sw-modal-sm" @onclick:stopPropagation="true">
+            <div class="sw-modal-header">
+                <h3 class="sw-modal-title">Xóa ngân sách</h3>
+                <button class="sw-icon-btn" @onclick="CloseDelete" aria-label="Đóng">×</button>
+            </div>
+            <div class="sw-modal-body">
+                @if (!string.IsNullOrWhiteSpace(formError))
+                {
+                    <div class="sw-alert sw-alert-danger">@formError</div>
+                }
+                <p>Bạn có chắc muốn xóa ngân sách <strong>@deleteTarget?.CategoryName</strong> (tháng @deleteTarget?.Month/@deleteTarget?.Year) không?</p>
+            </div>
+            <div class="sw-modal-footer">
+                <button class="sw-btn sw-btn-outline" @onclick="CloseDelete" disabled="@saving">Hủy</button>
+                <button class="sw-btn sw-btn-danger" @onclick="ConfirmDeleteAsync" disabled="@saving">@(saving ? "Đang xóa..." : "Xóa")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool loading = true;
+    private string? loadError;
+    private string? userId;
+    private List<BudgetDTO> budgets = new();
+    private List<CategoryDTO> expenseCategories = new();
+    private int totalItems;
+    private int totalPages = 1;
+    private int currentPage = 1;
+    private const int pageSize = 10;
+
+    private int filterCategoryId = 0;
+    private int filterMonth = 0;
+    private int filterYear = DateTime.Now.Year;
+    private bool filterYearApplied = true;
+
+    private bool showForm;
+    private bool showDelete;
+    private bool saving;
+    private string? formError;
+    private int? editingId;
+    private int formCategoryId;
+    private int formMonth = DateTime.Now.Month;
+    private int formYear = DateTime.Now.Year;
+    private decimal formLimitAmount;
+    private BudgetDTO? deleteTarget;
+
+    private bool IsReady => !loading && string.IsNullOrWhiteSpace(loadError);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            if (user.Identity?.IsAuthenticated != true)
+            {
+                loadError = "Bạn chưa đăng nhập. Vui lòng đăng nhập để quản lý ngân sách.";
+                return;
+            }
+
+            userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                loadError = "Không xác định được tài khoản người dùng.";
+                return;
+            }
+
+            await LoadCategoriesAsync();
+            await LoadBudgetsAsync();
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Không thể tải dữ liệu: {ex.Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        var result = await CategoryService.GetByUserAsync(userId!);
+        var all = result.IsSuccess && result.Value != null ? result.Value.ToList() : new List<CategoryDTO>();
+        expenseCategories = all.Where(c => c.Type == CategoryType.Expense).OrderBy(c => c.Name).ToList();
+    }
+
+    private async Task LoadBudgetsAsync()
+    {
+        var request = new BudgetFilterRequestDTO
+        {
+            CategoryId = filterCategoryId > 0 ? filterCategoryId : null,
+            StartMonth = filterMonth > 0 ? filterMonth : null,
+            EndMonth = filterMonth > 0 ? filterMonth : null,
+            StartYear = filterYearApplied ? filterYear : null,
+            EndYear = filterYearApplied ? filterYear : null,
+            Page = currentPage,
+            PageSize = pageSize
+        };
+
+        var result = await BudgetService.GetPagedAsync(userId!, request);
+        if (!result.IsSuccess || result.Value == null)
+        {
+            loadError = result.Error ?? "Không thể tải ngân sách.";
+            budgets = new List<BudgetDTO>();
+            totalItems = 0;
+            totalPages = 1;
+            return;
+        }
+
+        budgets = result.Value.Items.ToList();
+        totalItems = result.Value.TotalItems;
+        totalPages = result.Value.TotalPages;
+        currentPage = result.Value.Page;
+    }
+
+    private async Task ApplyFilterAsync()
+    {
+        currentPage = 1;
+        filterYearApplied = filterYear > 0;
+        await LoadBudgetsAsync();
+    }
+
+    private async Task ResetFilterAsync()
+    {
+        filterCategoryId = 0;
+        filterMonth = 0;
+        filterYear = DateTime.Now.Year;
+        filterYearApplied = true;
+        currentPage = 1;
+        await LoadBudgetsAsync();
+    }
+
+    private async Task PrevPageAsync()
+    {
+        if (currentPage <= 1) return;
+        currentPage--;
+        await LoadBudgetsAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (currentPage >= totalPages) return;
+        currentPage++;
+        await LoadBudgetsAsync();
+    }
+
+    private void OpenCreate()
+    {
+        editingId = null;
+        formCategoryId = 0;
+        formMonth = DateTime.Now.Month;
+        formYear = DateTime.Now.Year;
+        formLimitAmount = 0;
+        formError = null;
+        showForm = true;
+    }
+
+    private void OpenEdit(BudgetDTO b)
+    {
+        editingId = b.Id;
+        formCategoryId = b.CategoryId;
+        formMonth = b.Month;
+        formYear = b.Year;
+        formLimitAmount = b.LimitAmount;
+        formError = null;
+        showForm = true;
+    }
+
+    private void CloseForm()
+    {
+        if (saving) return;
+        showForm = false;
+        formError = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        formError = null;
+        try
+        {
+            Result<BudgetDTO> result = editingId == null
+                ? await BudgetService.CreateAsync(userId!, new CreateBudgetRequestDTO(formCategoryId, formMonth, formYear, formLimitAmount))
+                : await BudgetService.UpdateAsync(userId!, new UpdateBudgetRequestDTO(editingId.Value, formCategoryId, formMonth, formYear, formLimitAmount));
+
+            if (!result.IsSuccess)
+            {
+                formError = result.Error ?? "Không thể lưu ngân sách.";
+                return;
+            }
+
+            showForm = false;
+            await LoadBudgetsAsync();
+        }
+        catch (Exception ex)
+        {
+            formError = $"Lỗi: {ex.Message}";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenDelete(BudgetDTO b)
+    {
+        deleteTarget = b;
+        formError = null;
+        showDelete = true;
+    }
+
+    private void CloseDelete()
+    {
+        if (saving) return;
+        showDelete = false;
+        deleteTarget = null;
+        formError = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (deleteTarget == null) return;
+        saving = true;
+        formError = null;
+        try
+        {
+            var result = await BudgetService.DeleteAsync(userId!, deleteTarget.Id);
+            if (!result.IsSuccess)
+            {
+                formError = result.Error ?? "Không thể xóa ngân sách.";
+                return;
+            }
+
+            showDelete = false;
+            deleteTarget = null;
+            await LoadBudgetsAsync();
+        }
+        catch (Exception ex)
+        {
+            formError = $"Lỗi: {ex.Message}";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+}
