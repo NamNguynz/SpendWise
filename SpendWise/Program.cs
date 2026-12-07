@@ -28,7 +28,7 @@ builder.Services.AddIdentity<AppUserEntity, IdentityRole>(o =>
         // Lockout settings
         o.Lockout.MaxFailedAccessAttempts = 10;         // Khóa sau 10 lần sai
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);     // Khóa 5 phút
-    }).AddEntityFrameworkStores<AppDBContext>().AddDefaultTokenProviders();
+    }).AddEntityFrameworkStores<AppDBContext>().AddDefaultTokenProviders().AddErrorDescriber<VietnameseIdentityErrorDescriber>();
 
 // Thêm dịch vụ cookie
 builder.Services.ConfigureApplicationCookie(options =>
@@ -50,6 +50,8 @@ builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<IBudgetService, BudgetService>();
 
 builder.Services.AddControllers();
+
+builder.Services.AddCascadingAuthenticationState();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()

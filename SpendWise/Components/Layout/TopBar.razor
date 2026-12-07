@@ -1,0 +1,105 @@
+@rendermode InteractiveServer
+@implements IDisposable
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserManager<AppUserEntity> UserManager
+
+<header class="topbar">
+    <div class="topbar-left">
+        <label class="sidebar-toggle-btn" for="sidebar-toggle" aria-label="Mở hoặc đóng menu">
+            <span></span>
+            <span></span>
+            <span></span>
+        </label>
+
+        <div class="topbar-title-wrap">
+            <nav class="breadcrumb" aria-label="Đường dẫn">
+                <span class="breadcrumb-muted">Trang</span>
+                <span class="breadcrumb-sep">/</span>
+                <span class="breadcrumb-current">@CurrentPageName</span>
+            </nav>
+            <h1 class="page-heading">@CurrentPageName</h1>
+        </div>
+    </div>
+
+    <div class="topbar-right">
+        @if (isAuthenticated)
+        {
+            <div class="topbar-user">
+                <span class="topbar-avatar">@AvatarLetter</span>
+                <span class="topbar-username">@displayName</span>
+            </div>
+            <form method="post" action="/auth/logout-form" class="topbar-logout-form">
+                <button type="submit" class="sw-btn sw-btn-sm sw-btn-outline">Đăng xuất</button>
+            </form>
+        }
+        else
+        {
+            <a class="topbar-signin" href="login">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a4.25 4.25 0 1 0 0-8.5 4.25 4.25 0 0 0 0 8.5Zm-7.5 7.25A5.75 5.75 0 0 1 10.25 13.5h3.5a5.75 5.75 0 0 1 5.75 5.75.75.75 0 0 1-.75.75H5.25a.75.75 0 0 1-.75-.75Z"/></svg>
+                <span>Đăng nhập</span>
+            </a>
+        }
+    </div>
+</header>
+
+@code {
+    private bool isAuthenticated;
+    private string displayName = string.Empty;
+    private string AvatarLetter => string.IsNullOrWhiteSpace(displayName) ? "?" : displayName.Trim()[0].ToString().ToUpperInvariant();
+    private string CurrentPageName => GetPageName(new Uri(Nav.Uri).AbsolutePath);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        await LoadUserAsync();
+    }
+
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadUserAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        isAuthenticated = user.Identity?.IsAuthenticated == true;
+        if (!isAuthenticated)
+        {
+            displayName = string.Empty;
+            return;
+        }
+
+        var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            var appUser = await UserManager.FindByIdAsync(userId);
+            displayName = appUser?.FullName?.Trim() ?? string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            displayName = user.Identity?.Name ?? "Người dùng";
+        }
+    }
+
+    private static string GetPageName(string path)
+    {
+        var p = (path ?? string.Empty).Trim('/').ToLowerInvariant();
+        return p switch
+        {
+            "" => "Bảng điều khiển",
+            "transactions" => "Giao dịch",
+            "categories" => "Danh mục",
+            "budgets" => "Ngân sách",
+            "login" => "Đăng nhập",
+            _ => "SpendWise"
+        };
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}

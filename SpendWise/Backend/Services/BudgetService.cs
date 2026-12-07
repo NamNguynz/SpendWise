@@ -31,7 +31,7 @@ namespace SpendWise.Backend.Services
             var budget = await _budgetRepository.GetByIdAsync(budgetId, userId);
             if (budget == null)
             {
-                return Result<BudgetDTO>.Failure("Budget not found.");
+                return Result<BudgetDTO>.Failure("Không tìm thấy ngân sách.");
             }
 
             return Result<BudgetDTO>.Success(await MapToDtoAsync(userId, budget));
@@ -66,18 +66,18 @@ namespace SpendWise.Backend.Services
             var category = await _categoryRepository.GetByIdAsync(request.CategoryId, userId);
             if (category == null)
             {
-                return Result<BudgetDTO>.Failure("Category not found.");
+                return Result<BudgetDTO>.Failure("Không tìm thấy danh mục.");
             }
 
             if (category.Type != CategoryType.Expense)
             {
-                return Result<BudgetDTO>.Failure("Budget can only be created for an expense category.");
+                return Result<BudgetDTO>.Failure("Chỉ có thể tạo ngân sách cho danh mục chi tiêu.");
             }
 
             var exists = await _budgetRepository.ExistsAsync(userId, request.CategoryId, request.Month, request.Year);
             if (exists)
             {
-                return Result<BudgetDTO>.Failure("Budget already exists for this category and month.");
+                return Result<BudgetDTO>.Failure("Ngân sách cho danh mục và tháng này đã tồn tại.");
             }
 
             var budget = new BudgetEntity { UserId = userId, CategoryId = category.Id, Month = request.Month, Year = request.Year, LimitAmount = request.LimitAmount };
@@ -92,7 +92,7 @@ namespace SpendWise.Backend.Services
             var budget = await _budgetRepository.GetByIdAsync(request.Id, userId);
             if (budget == null)
             {
-                return Result<BudgetDTO>.Failure("Budget not found.");
+                return Result<BudgetDTO>.Failure("Không tìm thấy ngân sách.");
             }
 
             var validationError = ValidateRequest(request.CategoryId, request.Month, request.Year, request.LimitAmount);
@@ -104,18 +104,18 @@ namespace SpendWise.Backend.Services
             var category = await _categoryRepository.GetByIdAsync(request.CategoryId, userId);
             if (category == null)
             {
-                return Result<BudgetDTO>.Failure("Category not found.");
+                return Result<BudgetDTO>.Failure("Không tìm thấy danh mục.");
             }
 
             if (category.Type != CategoryType.Expense)
             {
-                return Result<BudgetDTO>.Failure("Budget can only be created for an expense category.");
+                return Result<BudgetDTO>.Failure("Chỉ có thể tạo ngân sách cho danh mục chi tiêu.");
             }
 
             var exists = await _budgetRepository.ExistsAsync(userId, request.CategoryId, request.Month, request.Year, request.Id);
             if (exists)
             {
-                return Result<BudgetDTO>.Failure("Budget already exists for this category and month.");
+                return Result<BudgetDTO>.Failure("Ngân sách cho danh mục và tháng này đã tồn tại.");
             }
 
             budget.CategoryId = category.Id;
@@ -133,7 +133,7 @@ namespace SpendWise.Backend.Services
             var budget = await _budgetRepository.GetByIdAsync(budgetId, userId);
             if (budget == null)
             {
-                return Result.Failure("Budget not found.");
+                return Result.Failure("Không tìm thấy ngân sách.");
             }
 
             await _budgetRepository.DeleteAsync(budgetId, userId);
@@ -152,17 +152,17 @@ namespace SpendWise.Backend.Services
         {
             if (categoryId <= 0)
             {
-                return "Category is required.";
+                return "Vui lòng chọn danh mục.";
             }
 
             if (month < 1 || month > 12)
             {
-                return "Month must be between 1 and 12.";
+                return "Tháng phải từ 1 đến 12.";
             }
 
             if (limitAmount <= 0)
             {
-                return "Limit amount must be greater than 0.";
+                return "Hạn mức phải lớn hơn 0.";
             }
 
             return null;

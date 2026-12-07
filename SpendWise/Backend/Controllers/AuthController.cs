@@ -17,9 +17,8 @@ namespace SpendWise.Backend.Controllers
         public string Password { get; set; } = string.Empty;
     }
 
-    [ApiController]
     [Route("api/[controller]")]
-    public class AuthController : ControllerBase
+    public class AuthController : Controller
     {
         private readonly IAuthService _authService;
         public AuthController(IAuthService authService)
@@ -34,7 +33,7 @@ namespace SpendWise.Backend.Controllers
             var result = await _authService.RegisterAsync(request.UserName, request.FullName, request.Password);
             if (result.Succeeded)
             {
-                return Ok(new { message = "User registered successfully" });
+                return Ok(new { message = "Đăng ký tài khoản thành công" });
             }
             return BadRequest(result.Errors);
         }
@@ -46,9 +45,9 @@ namespace SpendWise.Backend.Controllers
             var result = await _authService.LoginAsync(request.UserName, request.Password);
             if (result.Succeeded)
             {
-                return Ok(new { message = "User logged in successfully" });
+                return Ok(new { message = "Đăng nhập thành công" });
             }
-            return Unauthorized(new { message = "Invalid credentials" });
+            return Unauthorized(new { message = "Thông tin đăng nhập không hợp lệ" });
         }
 
         [HttpPost]
@@ -56,7 +55,46 @@ namespace SpendWise.Backend.Controllers
         public async Task<IActionResult> Logout()
         {
             await _authService.LogoutAsync();
-            return Ok(new { message = "User logged out successfully" });
+            return Ok(new { message = "Đăng xuất thành công" });
+        }
+
+        [HttpPost("/auth/login-form")]
+        [IgnoreAntiforgeryToken]
+        public async Task<IActionResult> LoginForm([FromForm] string userName, [FromForm] string password)
+        {
+            var result = await _authService.LoginAsync(userName, password);
+            if (result.Succeeded)
+            {
+                return Redirect("/");
+            }
+            return Redirect("/login?error=invalid");
+        }
+
+        [HttpPost("/auth/register-form")]
+        [IgnoreAntiforgeryToken]
+        public async Task<IActionResult> RegisterForm([FromForm] string userName, [FromForm] string fullName, [FromForm] string password)
+        {
+            var registerResult = await _authService.RegisterAsync(userName, fullName, password);
+            if (!registerResult.Succeeded)
+            {
+                var msg = string.Join(" ", registerResult.Errors.Select(e => e.Description));
+                return Redirect("/login?mode=register&error=" + Uri.EscapeDataString(msg));
+            }
+
+            var loginResult = await _authService.LoginAsync(userName, password);
+            if (loginResult.Succeeded)
+            {
+                return Redirect("/");
+            }
+            return Redirect("/login?registered=1");
+        }
+
+        [HttpPost("/auth/logout-form")]
+        [IgnoreAntiforgeryToken]
+        public async Task<IActionResult> LogoutForm()
+        {
+            await _authService.LogoutAsync();
+            return Redirect("/login");
         }
     }
 }
